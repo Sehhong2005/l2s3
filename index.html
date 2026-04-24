@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Accessories Memory Match</title>
+
+<style>
+:root {
+    --primary: #a29bfe;
+    --accent: #ff8787;
+    --bg: url('background.png') no-repeat center center fixed;
+}
+
+body {
+    font-family: 'Segoe UI', 'Comic Sans MS', cursive;
+    background: var(--bg);
+    background-size: cover;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    margin: 0;
+    padding: 20px;
+}
+
+h1 {
+    color: #d63031;
+}
+
+.instruction {
+    background: rgba(255,255,255,0.85);
+    padding: 10px 20px;
+    border-radius: 20px;
+    font-weight: bold;
+    margin-bottom: 15px;
+}
+
+/* 🎵 MUSIC */
+.audio-container {
+    background: rgba(255,255,255,0.9);
+    padding: 10px 20px;
+    border-radius: 50px;
+    margin-bottom: 15px;
+}
+
+/* 🎮 GRID */
+.game-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 112px);
+    gap: 12px;
+    justify-content: center;
+}
+
+/* 🃏 CARD */
+.card {
+    width: 112px;
+    height: 165px;
+    perspective: 1000px;
+    cursor: pointer;
+}
+
+.card-inner {
+    width: 100%;
+    height: 100%;
+    transition: 0.6s;
+    transform-style: preserve-3d;
+    position: relative;
+}
+
+.card.flipped .card-inner {
+    transform: rotateY(180deg);
+}
+
+.card-front, .card-back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    border-radius: 15px;
+    backface-visibility: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border: 3px solid white;
+}
+
+.card-front {
+    background: var(--primary);
+    color: white;
+    font-size: 2rem;
+}
+
+.card-back {
+    transform: rotateY(180deg);
+    background: white;
+}
+
+.card-back img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+/* ❓ QUESTION */
+#answer-modal {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    padding: 25px;
+    border-radius: 20px;
+    text-align: center;
+}
+
+input {
+    padding: 10px;
+    border-radius: 10px;
+    border: 2px solid var(--primary);
+}
+
+/* 🏆 RESULT */
+#message {
+    display: none;
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: white;
+    padding: 25px;
+    border-radius: 20px;
+    text-align: center;
+}
+
+.btn {
+    padding: 10px 20px;
+    border: none;
+    border-radius: 20px;
+    background: var(--accent);
+    color: white;
+    cursor: pointer;
+}
+</style>
+</head>
+
+<body>
+
+<h1>🎒 Accessories Match 🎒</h1>
+
+<div class="instruction">
+👉 Flip and match the correct answer!
+</div>
+
+<!-- 🎵 MUSIC -->
+<div class="audio-container">
+    <button class="btn" onclick="toggleMusic()" id="musicBtn">▶ Play Music 🎵</button>
+    <audio id="bgm" loop preload="auto">
+        <source src="music.mp3" type="audio/mpeg">
+    </audio>
+</div>
+
+<div class="game-grid" id="game-grid"></div>
+
+<!-- ❓ QUESTION -->
+<div id="answer-modal">
+    <h3>🧠 What is this?</h3>
+    <input id="accessories-input" type="text" placeholder="Type answer...">
+    <br><br>
+    <button class="btn" onclick="submitAnswer()">Submit</button>
+</div>
+
+<!-- 🏆 RESULT -->
+<div id="message">
+    <h2 id="grade-text"></h2>
+    <p id="score-details"></p>
+    <button class="btn" onclick="resetGame()">Play Again</button>
+</div>
+
+<script>
+const accessories = [
+    { name: 'jetski', img: 'jetski.png' },
+    { name: 'umbrella', img: 'umbrella.png' },
+    { name: 'vollyball', img: 'vollyball.png' },
+    { name: 'quilt', img: 'quilt.png' }
+];
+
+let cards = [...accessories, ...accessories];
+let flippedCards = [];
+let matchedPairs = 0;
+let moves = 0;
+let canFlip = true;
+
+const grid = document.getElementById('game-grid');
+const bgm = document.getElementById('bgm');
+
+/* 🎵 MUSIC FIX */
+function toggleMusic() {
+    if (bgm.paused) {
+        bgm.volume = 0.6;
+        bgm.play();
+        document.getElementById('musicBtn').innerText = "⏸ Pause Music 🎵";
+    } else {
+        bgm.pause();
+        document.getElementById('musicBtn').innerText = "▶ Play Music 🎵";
+    }
+}
+
+/* 🔀 SHUFFLE */
+function shuffle(arr) {
+    return arr.sort(() => Math.random() - 0.5);
+}
+
+/* 🧠 CREATE BOARD */
+function createBoard() {
+    grid.innerHTML = '';
+
+    shuffle(cards).forEach(item => {
+        const card = document.createElement('div');
+        card.className = 'card';
+        card.dataset.name = item.name;
+
+        card.innerHTML = `
+        <div class="card-inner">
+            <div class="card-front">?</div>
+            <div class="card-back">
+                <img src="${item.img}">
+            </div>
+        </div>`;
+
+        card.onclick = flipCard;
+        grid.appendChild(card);
+    });
+}
+
+/* 🔄 FLIP */
+function flipCard() {
+    if (!canFlip || this.classList.contains('flipped') || flippedCards.length >= 2) return;
+
+    this.classList.add('flipped');
+    flippedCards.push(this);
+
+    if (flippedCards.length === 2) {
+        moves++;
+        checkMatch();
+    }
+}
+
+/* ✅ MATCH */
+function checkMatch() {
+    canFlip = false;
+    const [a, b] = flippedCards;
+
+    if (a.dataset.name === b.dataset.name) {
+        setTimeout(() => {
+            document.getElementById('answer-modal').style.display = 'block';
+            document.getElementById('accessories-input').focus();
+        }, 400);
+    } else {
+        setTimeout(() => {
+            a.classList.remove('flipped');
+            b.classList.remove('flipped');
+            flippedCards = [];
+            canFlip = true;
+        }, 800);
+    }
+}
+
+/* ✍️ ANSWER */
+function submitAnswer() {
+    const input = document.getElementById('accessories-input');
+    const answer = input.value.toLowerCase();
+    const correct = flippedCards[0].dataset.name.toLowerCase();
+
+    if (answer === correct) {
+        matchedPairs++;
+
+        document.getElementById('answer-modal').style.display = 'none';
+        input.value = '';
+
+        flippedCards = [];
+        canFlip = true;
+
+        if (matchedPairs === accessories.length) endGame();
+    } else {
+        alert("❌ Try again!");
+
+        flippedCards.forEach(c => c.classList.remove('flipped'));
+        flippedCards = [];
+
+        document.getElementById('answer-modal').style.display = 'none';
+        input.value = '';
+        canFlip = true;
+    }
+}
+
+/* ⌨️ ENTER KEY */
+document.getElementById('accessories-input')
+.addEventListener("keyup", function(e) {
+    if (e.key === "Enter") submitAnswer();
+});
+
+/* 🏆 END */
+function endGame() {
+    document.getElementById('message').style.display = 'block';
+    document.getElementById('grade-text').innerText = "🏆 Great Job!";
+    document.getElementById('score-details').innerText = `Moves: ${moves}`;
+}
+
+/* 🔁 RESET */
+function resetGame() {
+    moves = 0;
+    matchedPairs = 0;
+    flippedCards = [];
+    canFlip = true;
+    document.getElementById('message').style.display = 'none';
+    createBoard();
+}
+
+createBoard();
+</script>
+
+</body>
+</html>
